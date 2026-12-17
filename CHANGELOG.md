@@ -11,6 +11,7 @@ Muoto perustuu [Keep a Changelogiin](https://keepachangelog.com/fi/1.0.0/), ja v
 
 ### Muutettu
 
+- Stdio-komennon tulostuksessa peitetään nyt myös lipun tai sijoituksen arvoon upotettu salaisuus: `--url=https://u:p@host/?key=…`, `DATABASE_URL=postgres://u:p@…` ja otsakemuotoiset arvot kuten `--header "Authorization: Bearer …"` tai `-H X-Api-Key:…`. Aiemmin URL peitettiin vain omana argumenttinaan, joten nämä tulostuivat raporttiin ja CI-lokiin selväkielisinä. Palvelin käynnistetään edelleen alkuperäisillä argumenteilla.
 - Kun HTTP-palvelin torjuu yhteyden tilalla 401 tai 403, `CONNECT_FAILED`-viesti nimeää tilan ja antaa vihjeen jatkotoimista (`--bearer-env`, `--auth`). Estoa ei yritetä kiertää.
 - `--auth` ei enää väitä kirjautumisen olevan tarpeeton, kun palvelin vastaa 403: uusi huomio `AUTH_FORBIDDEN` kertoo eston.
 - JSON-ulostulo muuttuu: uusi tunnus `AUTH_FORBIDDEN` korvaa 403-tilassa tunnuksen `AUTH_NOT_REQUIRED`. Jos käsittelet `--auth --json` -ulostuloa koneellisesti, päivitä tunnuksen tarkistus.
