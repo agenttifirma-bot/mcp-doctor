@@ -11,6 +11,7 @@ Muoto perustuu [Keep a Changelogiin](https://keepachangelog.com/fi/1.0.0/), ja v
 
 ### Muutettu
 
+- Kun työkalulistaus katkaistaan sivutuksen vuoksi (`TOOLS_PAGINATION_LOOP` tai `TOOLS_PAGINATION_LIMIT`), savuajon `SMOKE_TOOL_NOT_FOUND` ei enää väitä työkalun puuttuvan palvelimelta, vaan kertoo sen voivan olla hakematta jääneellä sivulla. Uusi löydös `TOOLS_TOKENS_PARTIAL` kertoo, että tokenimäärä on laskettu vain haetuista työkaluista (varoitus, jos `--max-tokens` on annettu; muuten huomio). Aiemmin `--max-tokens` saattoi mennä läpi pelkästään siksi, että loput työkalut jäivät lukematta.
 - Kun HTTP-palvelin torjuu yhteyden tilalla 401 tai 403, `CONNECT_FAILED`-viesti nimeää tilan ja antaa vihjeen jatkotoimista (`--bearer-env`, `--auth`). Estoa ei yritetä kiertää.
 - `--auth` ei enää väitä kirjautumisen olevan tarpeeton, kun palvelin vastaa 403: uusi huomio `AUTH_FORBIDDEN` kertoo eston.
 - JSON-ulostulo muuttuu: uusi tunnus `AUTH_FORBIDDEN` korvaa 403-tilassa tunnuksen `AUTH_NOT_REQUIRED`. Jos käsittelet `--auth --json` -ulostuloa koneellisesti, päivitä tunnuksen tarkistus.
