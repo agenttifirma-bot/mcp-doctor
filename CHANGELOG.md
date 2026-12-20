@@ -11,6 +11,7 @@ Muoto perustuu [Keep a Changelogiin](https://keepachangelog.com/fi/1.0.0/), ja v
 
 ### Muutettu
 
+- Raportti poistaa palvelimelta tulevasta tekstistä (palvelimen nimi, työkalun nimi, viestit) myös suuntamerkit (U+202A–U+202E, U+2066–U+2069, U+200E–U+200F, U+061C) ja näkymättömät merkit (U+200B–U+200D, U+2060, U+FEFF). Aiemmin esimerkiksi RLO-merkki palvelimen nimessä saattoi kääntää terminaalin tai CI-lokin rivin näkyvän järjestyksen (Trojan Source). Lyhennetty teksti katkaistaan merkkien eikä UTF-16-yksiköiden mukaan, joten emoji ei halkea kahtia.
 - Kun HTTP-palvelin torjuu yhteyden tilalla 401 tai 403, `CONNECT_FAILED`-viesti nimeää tilan ja antaa vihjeen jatkotoimista (`--bearer-env`, `--auth`). Estoa ei yritetä kiertää.
 - `--auth` ei enää väitä kirjautumisen olevan tarpeeton, kun palvelin vastaa 403: uusi huomio `AUTH_FORBIDDEN` kertoo eston.
 - JSON-ulostulo muuttuu: uusi tunnus `AUTH_FORBIDDEN` korvaa 403-tilassa tunnuksen `AUTH_NOT_REQUIRED`. Jos käsittelet `--auth --json` -ulostuloa koneellisesti, päivitä tunnuksen tarkistus.
