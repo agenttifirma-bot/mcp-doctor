@@ -156,6 +156,18 @@ VIRHE    [TOOLS_LIST_FAILED] tools/list epäonnistui: [ { "expected": "array", "
 
 **Verified:** yes (before state: a server that returned a new cursor forever). The fixed state was not run separately.
 
+### `TOOLS_TOKENS_PARTIAL` (warning with `--max-tokens`, otherwise info)
+
+**Means:** listing was cut short (`TOOLS_PAGINATION_LOOP` or `TOOLS_PAGINATION_LIMIT`), so the token estimate covers only the tools that were fetched.
+
+**Why it matters:** without this, `--max-tokens` could pass only because the rest of the tools were never read. The real total may be higher.
+
+**Fix:** fix the pagination first (see the two sections above); the estimate is then complete and this finding disappears.
+
+**Check:** no pagination warning and no `TOOLS_TOKENS_PARTIAL`.
+
+**Verified:** yes (before state: test fixture `partial-list-server.mjs`, which repeats its cursor on the second page). The fixed state was not run separately.
+
 ### `TOOL_DUPLICATE` (error)
 
 **Means:** two or more tools share one name.
