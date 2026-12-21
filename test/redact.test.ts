@@ -27,6 +27,27 @@ describe("redactArgs: salaisuudet peitetään tulostettavasta komennosta", () =>
     expect(redactArgs(argv)).toEqual(argv);
   });
 
+  it.each([
+    [["node", "s.js", "--url=https://u:pw1@api.example.com/v1?key=abc"], "node s.js --url=https://***@api.example.com/v1?***"],
+    [["env", "DATABASE_URL=postgres://u:pw1@db:5432/x", "node", "s.js"], "env DATABASE_URL=postgres://***@db:5432/x node s.js"],
+    [["node", "s.js", "--header", "Authorization: Bearer abc123"], "node s.js --header Authorization: ***"],
+    [["node", "s.js", "-H", "X-Api-Key:abc123"], "node s.js -H X-Api-Key: ***"],
+    [["node", "s.js", "--header=Authorization: Bearer abc123"], "node s.js --header=Authorization: ***"],
+  ])("lipun tai sijoituksen sisään upotettu salaisuus peitetään: %j", (argv, expected) => {
+    const joined = redactArgs(argv).join(" ");
+    expect(joined).toBe(expected);
+    for (const secret of ["abc123", "pw1", "key=abc"]) expect(joined).not.toContain(secret);
+  });
+
+  it.each([
+    [["node", "s.js", "--url=https://api.example.com/v1"]],
+    [["node", "s.js", "--header", "Accept: application/json"]],
+    [["node", "s.js", "HOME_URL=https://example.com/"]],
+    [["node", "s.js", "--time=12:30"]],
+  ])("upotetut tavalliset arvot pysyvät ennallaan: %j", (argv) => {
+    expect(redactArgs(argv)).toEqual(argv);
+  });
+
   it("salaisen lipun jälkeinen arvo peitetään, vaikka se olisi viimeinen argumentti -- ei kaadu", () => {
     expect(redactArgs(["node", "s.js", "--token"])).toEqual(["node", "s.js", "--token"]);
   });
