@@ -16,6 +16,9 @@ export const EXIT_FINDINGS = 1;
 export const EXIT_USAGE = 2;
 export const EXIT_INTERNAL = 3;
 
+/** Noden ajastimen yläraja (2^31 - 1 ms, noin 24,8 vrk). Suurempi arvo muuttuisi hiljaa 1 millisekunniksi. */
+export const MAX_TIMEOUT_MS = 2_147_483_647;
+
 export interface CliIo {
   stdout: (s: string) => void;
   stderr: (s: string) => void;
@@ -108,7 +111,7 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
     if (url === undefined && args.command.length === 0) throw new UsageError("Anna palvelin: --url <osoite> tai komento '--'-merkin jälkeen");
     const timeoutRaw = one(args, "timeout-ms");
     const timeoutMs = timeoutRaw === undefined ? 10000 : Number(timeoutRaw);
-    if (!Number.isInteger(timeoutMs) || timeoutMs < 1) throw new UsageError("--timeout-ms täytyy olla positiivinen kokonaisluku");
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_TIMEOUT_MS) throw new UsageError(`--timeout-ms täytyy olla kokonaisluku väliltä 1–${MAX_TIMEOUT_MS}`);
     const maxTokensRaw = one(args, "max-tokens");
     const maxTokens = maxTokensRaw === undefined ? undefined : Number(maxTokensRaw);
     if (maxTokens !== undefined && (!Number.isInteger(maxTokens) || maxTokens < 1)) throw new UsageError("--max-tokens täytyy olla positiivinen kokonaisluku");
