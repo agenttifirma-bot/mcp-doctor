@@ -27,3 +27,13 @@ export function short(text: string): string {
   const chars = Array.from(one);
   return chars.length > MAX_MESSAGE ? chars.slice(0, MAX_MESSAGE).join("") + "…" : one;
 }
+
+/**
+ * Kuten short, mutta pitkästä tekstistä säilyy LOPPU. Kaatuneen ohjelman stderr päättyy varsinaiseen virheeseen
+ * (esim. Pythonin jäljityksen viimeinen rivi), joten alun näyttäminen piilottaisi syyn.
+ */
+export function shortEnd(text: string): string {
+  const one = clean(text);
+  const chars = Array.from(one);
+  return chars.length > MAX_MESSAGE ? "…" + chars.slice(-MAX_MESSAGE).join("") : one;
+}

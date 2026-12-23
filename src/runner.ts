@@ -5,7 +5,7 @@ import { lintTools } from "./lint.js";
 import { summarize } from "./report.js";
 import { measureTools, tokenFindings } from "./tokens.js";
 import { maskSecrets } from "./redact.js";
-import { short } from "./text.js";
+import { short, shortEnd } from "./text.js";
 import { VERSIO } from "./versio.js";
 import type { Finding, Report, SmokeCall, SmokeResult, ToolLike } from "./types.js";
 
@@ -83,7 +83,7 @@ export async function diagnose(opts: DiagnoseOptions): Promise<Report> {
       await client.connect(opts.transport, { timeout: requestTimeout() });
     } catch (e) {
       const tail = opts.stderrTail?.().trim();
-      const extra = tail ? ` | palvelimen stderr: ${short(tail)}` : "";
+      const extra = tail ? ` | palvelimen stderr: ${shortEnd(tail)}` : "";
       const status = httpStatusOf(e);
       const blocked = status === 401 || status === 403 ? ` | HTTP ${status}: ${blockedHint(status)}` : "";
       findings.push({ id: "CONNECT_FAILED", severity: "error", message: `yhteys tai initialize-kättely epäonnistui: ${errText(e, secrets)}${blocked}${extra}` });
