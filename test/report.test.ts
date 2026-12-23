@@ -56,4 +56,16 @@ describe("raportti", () => {
     expect(text.split("\n").some((l) => l.startsWith("::"))).toBe(false);
     expect(text).not.toMatch(/[\u0000-\u0009\u000b-\u001f]/);
   });
+
+  it("poistaa suuntamerkit palvelimen nimestä, työkalusta ja viestistä (Trojan Source)", () => {
+    const text = formatText(
+      report({
+        server: { name: "palvelin\u202e", version: "1\u2066" },
+        findings: [{ id: "T", severity: "error", tool: "hae\u200b_tiedosto", message: "x\u202eKO" }],
+        smoke: [{ tool: "c\u2067", ok: false, ms: 1 }],
+        summary: { errors: 1, warnings: 0, infos: 0 },
+      }),
+    );
+    expect(text).not.toMatch(/[\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/);
+  });
 });

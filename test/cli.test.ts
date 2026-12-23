@@ -24,6 +24,7 @@ describe("CLI: ohje ja käyttövirheet (exit 2)", () => {
     ["valinta ilman arvoa", ["--smoke"]],
     ["virheellinen aikakatkaisu", ["--timeout-ms", "abc", "--", "x"]],
     ["nolla aikakatkaisu", ["--timeout-ms", "0", "--", "x"]],
+    ["aikakatkaisu yli ajastimen ylärajan", ["--timeout-ms", "2147483648", "--", "x"]],
     ["virheellinen url", ["--url", "ei-osoite"]],
     ["ftp-osoite", ["--url", "ftp://example.com/x"]],
     ["--env url:n kanssa", ["--url", "http://localhost:1/mcp", "--env", "X"]],
@@ -48,6 +49,11 @@ describe("CLI: ilman argumentteja", () => {
     expect(await main([], io)).toBe(2);
     expect(io.err).toContain("Käyttö:");
     expect(io.out).toBe("");
+  });
+
+  it("suuri --total-timeout-ms toimii, koska pyyntökohtainen raja rajaa ajastimen", async () => {
+    const io = makeIo();
+    expect(await main(["--total-timeout-ms", "3000000000", ...good], io)).toBe(0);
   });
 });
 
@@ -267,5 +273,26 @@ describe("CLI: odottamaton virhe (exit 3)", () => {
     };
     expect(await main(good, io)).toBe(3);
     expect(io.err).toBe("Odottamaton virhe: rikki ::warning::huijaus [31m\n");
+  });
+});
+
+describe("CLI: aikarajan yläraja", () => {
+  it("suurin sallittu --timeout-ms ei katkaise tervettä palvelinta heti", async () => {
+    // Ennen korjausta 2^31 ms tai suurempi arvo muuttui Noden ajastimessa 1 ms:ksi ja terve palvelin sai CONNECT_FAILED.
+    const io = makeIo();
+    expect(await main(["--timeout-ms", "2147483647", ...good], io)).toBe(0);
+    expect(io.out).not.toContain("CONNECT_FAILED");
+  });
+
+  it("liian suuri arvo on käyttövirhe eikä väärä löydös", async () => {
+    const io = makeIo();
+    expect(await main(["--timeout-ms", "3000000000", ...good], io)).toBe(2);
+    expect(io.err).toContain("2147483647");
+    expect(io.out).toBe("");
+  });
+
+  it("suuri --total-timeout-ms toimii, koska pyyntökohtainen raja rajaa ajastimen", async () => {
+    const io = makeIo();
+    expect(await main(["--total-timeout-ms", "3000000000", ...good], io)).toBe(0);
   });
 });

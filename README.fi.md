@@ -82,7 +82,7 @@ Yhteenveto: 3 virhettä, 4 varoitusta, 0 huomiota -> EPÄONNISTUI
 | `--smoke <tiedosto>` | savuajo: kutsuu vain tiedostossa nimetyt työkalut |
 | `--json` | raportti JSONina |
 | `--strict` | varoituksetkin kaatavat ajon |
-| `--timeout-ms <luku>` | yksittäisen pyynnön aikakatkaisu, oletus 10000 |
+| `--timeout-ms <luku>` | yksittäisen pyynnön aikakatkaisu, oletus 10000, enintään 2147483647 |
 | `--env <NIMI>` | välittää ympäristömuuttujan stdio-palvelimelle (toistettava) |
 | `--bearer-env <NIMI>` | HTTP-palvelimen Bearer-token tästä muuttujasta |
 | `--auth` | HTTP-palvelimen OAuth-tarkistus (401, WWW-Authenticate, RFC 9728 ja 8414 -metatiedot, PKCE S256, refresh_token) |
@@ -212,7 +212,7 @@ Lukitse Action versiotagiin (`@v0.5.0`) tai tiukemmin commit-SHA:han, älä `@ma
 - Bearer-token luetaan ympäristömuuttujasta, ei komentoriviltä, eikä sitä tulosteta. Tulostuva kohde-osoite jättää kyselyparametrit pois.
 - Stdio-komennon tulostuvasta kohderivistä peitetään salaiselta näyttävät argumentit (`--token`, `--api-key`, `--password`, `NIMI_TOKEN=…`, URL:n tunnukset ja kyselyparametrit). Peitto on varaverkko: välitä salaisuudet mieluiten `--env`-valinnalla, älä komentoriviltä.
 - Raportti ei sisällä työkalujen tuloksia, vain virheen ensimmäisen tekstirivin (enintään 300 merkkiä).
-- Yhteysvirheen viestiin liitetään stdio-palvelimen viimeinen stderr-teksti. Jos palvelimesi kirjoittaa lokiin salaisuuksia, ne päätyvät CI-lokiin.
+- Yhteysvirheen viestiin liitetään stdio-palvelimen viimeinen stderr-teksti. Arvot, jotka mcp-doctor itse sai salaisuuksina (`--env`-muuttujien arvot ja `--bearer-env`-token, vähintään 8 merkkiä), peitetään merkinnällä `***` kaikkialta raportista: stderr-tekstistä, virheilmoituksista, työkalun virhetekstistä sekä palvelimen ja työkalujen nimistä. Muita salaisuuksia, joita palvelimesi kirjoittaa lokiin (esimerkiksi tiedostosta luettu salasana), työkalu ei tunne, ja ne päätyvät CI-lokiin. Julkaisematon: `main`-haarassa, ei versiossa 0.5.0.
 
 ## Vaihtoehtoja ja miksi tämä
 
