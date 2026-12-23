@@ -11,6 +11,7 @@ Muoto perustuu [Keep a Changelogiin](https://keepachangelog.com/fi/1.0.0/), ja v
 
 ### Muutettu
 
+- `--timeout-ms` hyväksyy enintään arvon 2147483647 (Noden ajastimen yläraja). Suurempi arvo muuttui aiemmin hiljaa yhdeksi millisekunniksi, jolloin terve palvelin raportoitiin rikkinäiseksi (`CONNECT_FAILED`, exit 1). Nyt se on käyttövirhe (exit 2).
 - Kun HTTP-palvelin torjuu yhteyden tilalla 401 tai 403, `CONNECT_FAILED`-viesti nimeää tilan ja antaa vihjeen jatkotoimista (`--bearer-env`, `--auth`). Estoa ei yritetä kiertää.
 - `--auth` ei enää väitä kirjautumisen olevan tarpeeton, kun palvelin vastaa 403: uusi huomio `AUTH_FORBIDDEN` kertoo eston.
 - JSON-ulostulo muuttuu: uusi tunnus `AUTH_FORBIDDEN` korvaa 403-tilassa tunnuksen `AUTH_NOT_REQUIRED`. Jos käsittelet `--auth --json` -ulostuloa koneellisesti, päivitä tunnuksen tarkistus.
