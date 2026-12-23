@@ -11,6 +11,8 @@
  */
 const SECRET_NAME = /(token|secret|passw(or)?d|passwd|pwd|api[-_]?key|apikey|access[-_]?key|private[-_]?key|client[-_]?secret|auth|credential|bearer|cookie|session)/i;
 const MASK = "***";
+/** Tätä lyhyempiä arvoja ei peitetä: ne osuisivat tavalliseen tekstiin (esim. "1", "true", "dev"). */
+export const MIN_KNOWN_SECRET = 8;
 
 function looksSecret(name: string): boolean {
   return SECRET_NAME.test(name);
@@ -74,4 +76,38 @@ export function redactArgs(argv: readonly string[]): string[] {
     out.push(maskValue(arg));
   }
   return out;
+}
+
+/** Poimii peitettävät arvot: vähintään MIN_KNOWN_SECRET merkkiä, pisin ensin (ettei lyhyempi arvo riko pidemmän peittoa). */
+export function knownSecrets(values: readonly (string | undefined)[]): string[] {
+  const set = new Set(values.filter((v): v is string => typeof v === "string" && v.length >= MIN_KNOWN_SECRET));
+  return [...set].sort((a, b) => b.length - a.length);
+}
+
+/**
+ * Peittää tekstistä arvot, jotka mcp-doctor itse sai salaisuuksina (--env-muuttujien arvot ja --bearer-env-token).
+ * Palvelin voi kaikuttaa ne takaisin stderr-tekstissä, virheilmoituksessa tai työkalun vastauksessa, ja ne päätyisivät
+ * muuten raporttiin ja CI-lokiin. Tämä ei arvaa: vain täsmälleen tunnetut arvot peitetään.
+ */
+export function maskSecrets(text: string, secrets: readonly string[]): string {
+  let out = text;
+  for (const s of secrets) if (s !== "") out = out.split(s).join(MASK);
+  return out;
+}
+
+/**
+ * Kuten maskSecrets, mutta tekstille, jonka alku on voitu katkaista (esim. stderr-puskurin viimeiset merkit):
+ * jos teksti alkaa salaisuuden loppuosalla, sekin peitetään.
+ */
+export function maskSecretsTail(text: string, secrets: readonly string[]): string {
+  let head = text;
+  for (const s of secrets) {
+    for (let k = 1; k < s.length; k++) {
+      if (head.startsWith(s.slice(k))) {
+        head = MASK + head.slice(s.length - k);
+        break;
+      }
+    }
+  }
+  return maskSecrets(head, secrets);
 }

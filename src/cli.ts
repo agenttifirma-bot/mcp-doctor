@@ -3,12 +3,12 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { authCheck } from "./auth.js";
-import { redactArgs } from "./redact.js";
+import { knownSecrets, maskSecrets, maskSecretsTail, redactArgs } from "./redact.js";
 import { formatJson, formatText, summarize } from "./report.js";
 import { diagnose } from "./runner.js";
 import { parseSmokeSpec } from "./smoke.js";
 import { short } from "./text.js";
-import { type Finding, UsageError } from "./types.js";
+import { type Finding, type Report, UsageError } from "./types.js";
 import { VERSIO } from "./versio.js";
 
 export const EXIT_OK = 0;
@@ -133,6 +133,7 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
     let transport: Transport;
     let target: string;
     let stderrTail: (() => string) | undefined;
+    let secrets: string[] = [];
     if (url !== undefined) {
       let parsed: URL;
       try {
@@ -148,6 +149,7 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
         const token = io.env[bearerEnv];
         if (!token) throw new UsageError(`Ympäristömuuttuja ${bearerEnv} on tyhjä tai puuttuu`);
         requestInit = { headers: { Authorization: `Bearer ${token}` } };
+        secrets = knownSecrets([token]);
         if (parsed.protocol === "http:" && !["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname)) {
           io.stderr(`Varoitus: Bearer-token lähetetään salaamattomana (http) osoitteeseen ${parsed.hostname}. Käytä https:ää.\n`);
         }
@@ -162,20 +164,23 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
         if (v === undefined) throw new UsageError(`Ympäristömuuttujaa ${name} ei ole asetettu`);
         env[name] = v;
       }
+      secrets = knownSecrets(Object.values(env));
+      const pisin = secrets.reduce((n, s) => Math.max(n, s.length), 0);
       const [command, ...rest] = args.command;
       const stdio = new StdioClientTransport({ command, args: rest, env: { ...getSafeEnv(io.env), ...env }, stderr: "pipe" });
       let tail = "";
       stdio.stderr?.on("data", (d: Buffer | string) => {
-        tail = (tail + d.toString()).slice(-1000);
+        // Varalla salaisuuden mitta: katkaisukohtaan osunut arvo peittyy kokonaan, kun lopusta otetaan 1000 merkkiä.
+        tail = (tail + d.toString()).slice(-(1000 + pisin));
       });
-      stderrTail = () => tail;
+      stderrTail = () => maskSecretsTail(tail, secrets).slice(-1000);
       transport = stdio;
       target = redactArgs(args.command).join(" "); // salaiselta näyttävät argumentit peitetään tulosteista
     }
 
     const strict = args.bools.has("strict");
     const authFindings = args.bools.has("auth") && url !== undefined ? await authCheck(url, (u, init) => fetch(u, init), timeoutMs) : [];
-    let report = await diagnose({ transport, target, smoke, timeoutMs, totalTimeoutMs, strict, maxTokens, stderrTail });
+    let report = await diagnose({ transport, target, smoke, timeoutMs, totalTimeoutMs, strict, maxTokens, stderrTail, secrets });
     if (authFindings.length > 0) {
       // Kun palvelin vaati kirjautumisen (401) eikä tokenia annettu, kirjautumaton yhteys epäonnistuu odotetusti.
       // Se ei ole vika, joten CONNECT_FAILED muutetaan tiedoksi (muuten jokainen OAuth-palvelin näyttäisi rikkinäiseltä).
@@ -189,6 +194,7 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
       const summary = summarize(findings);
       report = { ...report, findings, summary, ok: summary.errors === 0 && (!strict || summary.warnings === 0) };
     }
+    report = maskReport(report, secrets);
     io.stdout(args.bools.has("json") ? formatJson(report) : formatText(report));
     return report.ok ? EXIT_OK : EXIT_FINDINGS;
   } catch (err) {
@@ -199,6 +205,20 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
     io.stderr(`Odottamaton virhe: ${short(err instanceof Error ? err.message : String(err))}\n`);
     return EXIT_INTERNAL;
   }
+}
+
+/** Viimeinen varmistus: tunnetut salaisuudet pois myös palvelimen nimestä, työkalujen nimistä ja kohteesta. */
+function maskReport(r: Report, secrets: readonly string[]): Report {
+  if (secrets.length === 0) return r;
+  const m = (s: string) => maskSecrets(s, secrets);
+  return {
+    ...r,
+    target: m(r.target),
+    server: r.server ? { name: m(r.server.name), version: m(r.server.version) } : null,
+    findings: r.findings.map((x) => ({ ...x, message: m(x.message), ...(x.tool !== undefined ? { tool: m(x.tool) } : {}) })),
+    smoke: r.smoke.map((x) => ({ ...x, tool: m(x.tool) })),
+    ...(r.tokens ? { tokens: { ...r.tokens, perTool: r.tokens.perTool.map((x) => ({ ...x, tool: m(x.tool) })) } } : {}),
+  };
 }
 
 /** Vain PATH ja perusmuuttujat: tarkastettava palvelin ei näe muuta ympäristöä kuin --env:llä nimetyn. */

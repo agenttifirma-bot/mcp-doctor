@@ -4,6 +4,7 @@ import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { lintTools } from "./lint.js";
 import { summarize } from "./report.js";
 import { measureTools, tokenFindings } from "./tokens.js";
+import { maskSecrets } from "./redact.js";
 import { short } from "./text.js";
 import { VERSIO } from "./versio.js";
 import type { Finding, Report, SmokeCall, SmokeResult, ToolLike } from "./types.js";
@@ -20,12 +21,14 @@ export interface DiagnoseOptions {
   maxTokens?: number;
   /** Palauttaa viimeisimmän palvelimen stderr-tekstin (vain stdio), liitetään yhteysvirheeseen. */
   stderrTail?: () => string;
+  /** Arvot, jotka peitetään palvelimelta tulevasta tekstistä ennen lyhennystä (--env-arvot, Bearer-token). */
+  secrets?: readonly string[];
 }
 
 const MAX_PAGES = 50;
 
-function errText(e: unknown): string {
-  return short(e instanceof Error ? e.message : String(e));
+function errText(e: unknown, secrets: readonly string[] = []): string {
+  return short(maskSecrets(e instanceof Error ? e.message : String(e), secrets));
 }
 
 /** HTTP-tila, jos yhteysvirhe on SDK:n StreamableHTTPError (code = tilakoodi). Muu virhe ei anna tilaa. */
@@ -42,11 +45,11 @@ function blockedHint(status: number): string {
   return "palvelin esti pyynnön eikä ota sitä vastaan tällä tunnisteella tai tästä verkosta (esim. puuttuva oikeus, IP-rajaus tai bottisuoja). Tarkista token ja oikeudet (--bearer-env) tai aja --auth nähdäksesi, vaatiiko palvelin OAuth-kirjautumisen. mcp-doctor ei yritä kiertää estoa";
 }
 
-function firstText(content: unknown): string {
+function firstText(content: unknown, secrets: readonly string[] = []): string {
   if (!Array.isArray(content)) return "";
   for (const c of content) {
     if (c && typeof c === "object" && (c as { type?: unknown }).type === "text" && typeof (c as { text?: unknown }).text === "string") {
-      return short((c as { text: string }).text);
+      return short(maskSecrets((c as { text: string }).text, secrets));
     }
   }
   return "";
@@ -63,6 +66,7 @@ function build(opts: DiagnoseOptions, server: Report["server"], toolCount: numbe
 export async function diagnose(opts: DiagnoseOptions): Promise<Report> {
   const findings: Finding[] = [];
   const smokeResults: SmokeResult[] = [];
+  const secrets = opts.secrets ?? [];
   // Huom: SDK:n asiakas tarkistaa itse outputSchema-vaatimuksen (puuttuva tai virheellinen structuredContent
   // heittää virheen), ja se näkyy löydöksenä SMOKE_CALL_FAILED.
   const client = new Client({ name: "mcp-doctor", version: VERSIO });
@@ -82,7 +86,7 @@ export async function diagnose(opts: DiagnoseOptions): Promise<Report> {
       const extra = tail ? ` | palvelimen stderr: ${short(tail)}` : "";
       const status = httpStatusOf(e);
       const blocked = status === 401 || status === 403 ? ` | HTTP ${status}: ${blockedHint(status)}` : "";
-      findings.push({ id: "CONNECT_FAILED", severity: "error", message: `yhteys tai initialize-kättely epäonnistui: ${errText(e)}${blocked}${extra}` });
+      findings.push({ id: "CONNECT_FAILED", severity: "error", message: `yhteys tai initialize-kättely epäonnistui: ${errText(e, secrets)}${blocked}${extra}` });
       if (overBudget()) markTotal("kättely ei valmistunut ajoissa");
       return build(opts, null, 0, findings, smokeResults);
     }
@@ -137,7 +141,7 @@ export async function diagnose(opts: DiagnoseOptions): Promise<Report> {
         }
       } catch (e) {
         toolListMissing = true;
-        findings.push({ id: "TOOLS_LIST_FAILED", severity: "error", message: `tools/list epäonnistui: ${errText(e)}` });
+        findings.push({ id: "TOOLS_LIST_FAILED", severity: "error", message: `tools/list epäonnistui: ${errText(e, secrets)}` });
         if (overBudget()) markTotal("tools/list ei valmistunut ajoissa");
       }
       if (tools.length === 0 && !findings.some((f) => f.id === "TOOLS_LIST_FAILED")) {
@@ -189,7 +193,7 @@ export async function diagnose(opts: DiagnoseOptions): Promise<Report> {
         const res = await client.callTool({ name: call.tool, arguments: call.arguments }, undefined, { timeout: requestTimeout() });
         const ms = Date.now() - start;
         const isError = res.isError === true;
-        if (isError && !call.expectError) fail("SMOKE_TOOL_ERROR", "error", `työkalu palautti virheen: ${firstText(res.content) || "(ei tekstiä)"}`);
+        if (isError && !call.expectError) fail("SMOKE_TOOL_ERROR", "error", `työkalu palautti virheen: ${firstText(res.content, secrets) || "(ei tekstiä)"}`);
         else if (!isError && call.expectError) fail("SMOKE_EXPECTED_ERROR", "error", "työkalun odotettiin palauttavan virheen, mutta kutsu onnistui");
         if (!isError) {
           const hasContent = Array.isArray(res.content) && res.content.length > 0;
@@ -202,9 +206,9 @@ export async function diagnose(opts: DiagnoseOptions): Promise<Report> {
         // aikakatkaisu ja katkennut yhteys eivät ole odotettu virhe.
         const protocolError = e instanceof McpError && e.code !== ErrorCode.RequestTimeout && e.code !== ErrorCode.ConnectionClosed;
         if (protocolError && call.expectError) {
-          fail("SMOKE_EXPECTED_PROTOCOL_ERROR", "info", `odotettu virhe tuli JSON-RPC-virheenä (${e.code}), ei isError-vastauksena: ${errText(e)}`);
+          fail("SMOKE_EXPECTED_PROTOCOL_ERROR", "info", `odotettu virhe tuli JSON-RPC-virheenä (${e.code}), ei isError-vastauksena: ${errText(e, secrets)}`);
         } else {
-          fail("SMOKE_CALL_FAILED", "error", `kutsu epäonnistui: ${errText(e)}`);
+          fail("SMOKE_CALL_FAILED", "error", `kutsu epäonnistui: ${errText(e, secrets)}`);
         }
         if (overBudget()) markTotal(`savuajon kutsu ${call.tool} ei valmistunut ajoissa`);
         smokeResults.push({ tool: call.tool, ok, ms: Date.now() - start });
