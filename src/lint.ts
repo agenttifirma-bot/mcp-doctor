@@ -23,12 +23,14 @@ function hasDescription(def: Record<string, unknown>): boolean {
 }
 
 /**
- * Kuvaako työkalun kuvaus kentän omalla rivillään: "nimi: teksti", "- nimi: teksti" tai "nimi (tyyppi): teksti".
- * Näin tekevät mm. Pythonin docstringistä ("Args:") syntyvät kuvaukset. Pelkkä maininta lauseen keskellä ei riitä.
+ * Kuvaako työkalun kuvaus kentän omalla rivillään: "nimi: teksti", "- nimi: teksti", "nimi (tyyppi): teksti",
+ * "nimi - teksti" tai "nimi – teksti". Näin tekevät mm. Pythonin docstringistä ("Args:") syntyvät kuvaukset.
+ * Pelkkä maininta lauseen keskellä ei riitä. Viivaerotin vaatii välilyönnin molemmin puolin, koska muuten
+ * rivin alun yhdyssana ("- file-based paths only", "query-string: x") näyttäisi kentän kuvaukselta.
  */
 function describedInToolDescription(name: string, toolDesc: string): boolean {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`^[ \\t]*(?:[-*][ \\t]*)?\`?${escaped}\`?[ \\t]*(?:\\([^)\\n]*\\))?[ \\t]*[:\\u2013-][ \\t]*\\S`, "m").test(toolDesc);
+  return new RegExp(`^[ \\t]*(?:[-*][ \\t]*)?\`?${escaped}\`?(?:[ \\t]*\\([^)\\n]*\\))?(?:[ \\t]*:[ \\t]*|[ \\t]+[\\u2013-][ \\t]+)\\S`, "m").test(toolDesc);
 }
 
 function lintSchema(tool: string, schema: unknown, kind: "input" | "output", toolDesc = ""): Finding[] {

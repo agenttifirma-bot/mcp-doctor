@@ -91,6 +91,37 @@ describe("lintTools", () => {
     expect(ids([{ name: "t", description, inputSchema: schema }])).toEqual(["SCHEMA_PROP_DESC_IN_TOOL_DESC", "SCHEMA_PROP_DESC_MISSING", "SCHEMA_PROP_DESC_MISSING"]);
   });
 
+  // Tarkastajan löydökset PR:ssä #61: viivaerotin vaatii välilyönnin, muuten yhdyssana näyttäisi kentän kuvaukselta.
+  it("kenttä: viivaerotin välilyöntien kanssa ('nimi - teksti', 'nimi \u2013 teksti') kuvaa kentän", () => {
+    const description = "Tool.\n\nParameters:\n    query - The search query\n    limit \u2013 Maximum number of results\n    - `region` - Region code\n    max (int) - Upper bound";
+    const schema = { type: "object", properties: { query: { type: "string" }, limit: { type: "integer" }, region: { type: "string" }, max: { type: "integer" } } };
+    expect(ids([{ name: "t", description, inputSchema: schema }])).toEqual([
+      "SCHEMA_PROP_DESC_IN_TOOL_DESC",
+      "SCHEMA_PROP_DESC_IN_TOOL_DESC",
+      "SCHEMA_PROP_DESC_IN_TOOL_DESC",
+      "SCHEMA_PROP_DESC_IN_TOOL_DESC",
+    ]);
+  });
+
+  it("kenttä: yhdyssana rivin alussa ei kuvaa kenttää ('- file-based paths only', 'query-string: x')", () => {
+    const description = "Read files.\n\n- file-based paths only\nquery-string: x\nmode\u2013specific: y\nlimit -1 means no limit";
+    const schema = { type: "object", properties: { file: { type: "string" }, query: { type: "string" }, mode: { type: "string" }, limit: { type: "integer" } } };
+    expect(lintTools([{ name: "read", description, inputSchema: schema }]).map((f) => [f.id, f.severity])).toEqual([
+      ["SCHEMA_PROP_DESC_MISSING", "warning"],
+      ["SCHEMA_PROP_DESC_MISSING", "warning"],
+      ["SCHEMA_PROP_DESC_MISSING", "warning"],
+      ["SCHEMA_PROP_DESC_MISSING", "warning"],
+    ]);
+  });
+
+  it("sisäkkäinen kenttä: kuvaus anyOf-haarassa riittää, mutta työkalun kuvaus ei", () => {
+    const description = "Tool.\n\nArgs:\n    b: described only here";
+    const withBranch = { type: "object", properties: { opts: { type: "object", description: "Options.", properties: { a: { anyOf: [{ type: "string", description: "A." }, { type: "null" }] } } } } };
+    expect(ids([{ ...good, inputSchema: withBranch }])).toEqual([]);
+    const withoutBranch = { type: "object", properties: { opts: { type: "object", description: "Options.", properties: { b: { anyOf: [{ type: "string" }, { type: "null" }] } } } } };
+    expect(lintTools([{ name: "t", description, inputSchema: withoutBranch }]).map((f) => [f.id, f.severity])).toEqual([["SCHEMA_NESTED_DESC_MISSING", "info"]]);
+  });
+
   it("kenttä: puuttuva kuvaus ja tyyppi ovat varoituksia", () => {
     const f = lintTools([{ ...good, inputSchema: { type: "object", properties: { x: {}, y: { type: "string" }, z: { type: "string", description: " " } } } }]);
     expect(f.filter((x) => x.id === "SCHEMA_PROP_UNTYPED")).toHaveLength(1);
