@@ -53,6 +53,44 @@ describe("lintTools", () => {
     expect(ids([{ ...good, inputSchema: { type: "object", properties: {}, required: [1] } }])).toContain("SCHEMA_REQUIRED_INVALID");
   });
 
+  // Tapaukset ovat oikeista palvelimista (ajo 23.12.2026): Notionin palvelin kuvaa kentän anyOf-haarassa,
+  // ja Pythonin docstringistä syntyvät kuvaukset luettelevat kentät työkalun kuvauksessa ("Args:").
+  it("kenttä: kuvaus anyOf-, oneOf- tai allOf-haarassa riittää", () => {
+    for (const key of ["anyOf", "oneOf", "allOf"]) {
+      const schema = { type: "object", properties: { sort: { [key]: [{ type: "object", description: "Järjestysehdot." }, { type: "string" }] } } };
+      expect(ids([{ ...good, inputSchema: schema }])).toEqual([]);
+    }
+  });
+
+  it("kenttä: haarat ilman kuvausta tai tyhjällä kuvauksella eivät riitä", () => {
+    const schema = { type: "object", properties: { sort: { anyOf: [{ type: "object", description: "  " }, { type: "string" }, "roska"] } } };
+    expect(lintTools([{ ...good, inputSchema: schema }]).map((f) => [f.id, f.severity])).toEqual([["SCHEMA_PROP_DESC_MISSING", "warning"]]);
+  });
+
+  it("kenttä: työkalun kuvauksessa omalla rivillään kuvattu kenttä on huomio, ei varoitus", () => {
+    const description = "Search the web.\n\nArgs:\n    query: The search query string\n    max_results (int): Maximum number of results\n- `region`: Region code";
+    const schema = { type: "object", properties: { query: { type: "string" }, max_results: { type: "integer" }, region: { type: "string" }, other: { type: "string" } } };
+    const f = lintTools([{ name: "search", description, inputSchema: schema }]);
+    expect(f.map((x) => [x.id, x.severity, x.message])).toEqual([
+      ["SCHEMA_PROP_DESC_IN_TOOL_DESC", "info", "kentän 'query' kuvaus on vain työkalun kuvauksessa, ei skeemassa"],
+      ["SCHEMA_PROP_DESC_IN_TOOL_DESC", "info", "kentän 'max_results' kuvaus on vain työkalun kuvauksessa, ei skeemassa"],
+      ["SCHEMA_PROP_DESC_IN_TOOL_DESC", "info", "kentän 'region' kuvaus on vain työkalun kuvauksessa, ei skeemassa"],
+      ["SCHEMA_PROP_DESC_MISSING", "warning", "kentältä 'other' puuttuu kuvaus"],
+    ]);
+  });
+
+  it("kenttä: pelkkä maininta lauseen keskellä ei ole kuvaus", () => {
+    const description = "Write content to the given path. Use the path: prefix carefully, and see query for details.";
+    const schema = { type: "object", properties: { path: { type: "string" }, query: { type: "string" } } };
+    expect(ids([{ name: "write", description, inputSchema: schema }])).toEqual(["SCHEMA_PROP_DESC_MISSING", "SCHEMA_PROP_DESC_MISSING"]);
+  });
+
+  it("kenttä: nimen erikoismerkit eivät riko riviehtoa eivätkä osu väärään kenttään", () => {
+    const description = "Tool.\n\nArgs:\n    a.b: first\n    axb: second";
+    const schema = { type: "object", properties: { "a.b": { type: "string" }, "a(b": { type: "string" }, ab: { type: "string" } } };
+    expect(ids([{ name: "t", description, inputSchema: schema }])).toEqual(["SCHEMA_PROP_DESC_IN_TOOL_DESC", "SCHEMA_PROP_DESC_MISSING", "SCHEMA_PROP_DESC_MISSING"]);
+  });
+
   it("kenttä: puuttuva kuvaus ja tyyppi ovat varoituksia", () => {
     const f = lintTools([{ ...good, inputSchema: { type: "object", properties: { x: {}, y: { type: "string" }, z: { type: "string", description: " " } } } }]);
     expect(f.filter((x) => x.id === "SCHEMA_PROP_UNTYPED")).toHaveLength(1);

@@ -358,7 +358,7 @@ The check skips objects that use `allOf`, `anyOf`, `oneOf` or `$ref`, because th
 
 ### `SCHEMA_PROP_DESC_MISSING` (warning)
 
-**Means:** a top-level property has no description.
+**Means:** a top-level property has no description, neither on the property itself nor in any of its `anyOf`/`oneOf`/`allOf` branches.
 
 **Why it matters:** the model fills in arguments based on their descriptions. Without one it guesses the format, units and meaning.
 
@@ -378,6 +378,35 @@ VAROITUS [SCHEMA_PROP_DESC_MISSING] search: kentältä 'q' puuttuu kuvaus
 **Check:** re-run with `--strict`.
 
 **Verified:** yes.
+
+### `SCHEMA_PROP_DESC_IN_TOOL_DESC` (info)
+
+**Means:** a top-level property has no description in the schema, but the tool description documents it on a line of its own (`name: text`, `- name: text` or `name (type): text`). This is what Python docstrings with an `Args:` section produce.
+
+**Why it matters:** the model can read the explanation, so this is not a warning. Clients that show or validate arguments field by field only see the schema, and the text is easy to forget when the parameter changes.
+
+**Before / After** (Python, FastMCP):
+
+```python
+# Before
+def search(query: str) -> str:
+    """Search the web.
+
+    Args:
+        query: The search query string
+    """
+# After
+def search(query: Annotated[str, Field(description="The search query string")]) -> str:
+    """Search the web."""
+```
+
+```
+HUOMIO   [SCHEMA_PROP_DESC_IN_TOOL_DESC] search: kentän 'query' kuvaus on vain työkalun kuvauksessa, ei skeemassa
+```
+
+**Check:** re-run; the line is gone.
+
+**Verified:** the finding was reproduced against a real server (duckduckgo-mcp-server 0.7.0, 23 Dec 2026). The "After" code was not run.
 
 ### `SCHEMA_PROP_UNTYPED` (warning)
 

@@ -13,7 +13,25 @@ function find(id: string, severity: Finding["severity"], tool: string, message: 
   return { id, severity, tool, message };
 }
 
-function lintSchema(tool: string, schema: unknown, kind: "input" | "output"): Finding[] {
+/** Onko kentällä kuvaus itsellään tai jossakin anyOf/oneOf/allOf-haarassa (esim. OpenAPI-pohjaiset skeemat kuvaavat kentän haarassa). */
+function hasDescription(def: Record<string, unknown>): boolean {
+  if (typeof def.description === "string" && def.description.trim() !== "") return true;
+  return ["anyOf", "oneOf", "allOf"].some((k) => {
+    const branches = def[k];
+    return Array.isArray(branches) && branches.some((b) => isRecord(b) && typeof b.description === "string" && b.description.trim() !== "");
+  });
+}
+
+/**
+ * Kuvaako työkalun kuvaus kentän omalla rivillään: "nimi: teksti", "- nimi: teksti" tai "nimi (tyyppi): teksti".
+ * Näin tekevät mm. Pythonin docstringistä ("Args:") syntyvät kuvaukset. Pelkkä maininta lauseen keskellä ei riitä.
+ */
+function describedInToolDescription(name: string, toolDesc: string): boolean {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`^[ \\t]*(?:[-*][ \\t]*)?\`?${escaped}\`?[ \\t]*(?:\\([^)\\n]*\\))?[ \\t]*[:\\u2013-][ \\t]*\\S`, "m").test(toolDesc);
+}
+
+function lintSchema(tool: string, schema: unknown, kind: "input" | "output", toolDesc = ""): Finding[] {
   const out: Finding[] = [];
   const label = kind === "input" ? "syöteskeema" : "tulosskeema";
   if (!isRecord(schema) || schema.type !== "object") {
@@ -21,7 +39,7 @@ function lintSchema(tool: string, schema: unknown, kind: "input" | "output"): Fi
     return out;
   }
   if (kind === "output") return out;
-  out.push(...lintObject(tool, schema, "", 0));
+  out.push(...lintObject(tool, schema, "", 0, new Set(), toolDesc));
   out.push(...lintBranches(tool, schema, "", 1));
   return out;
 }
@@ -42,7 +60,7 @@ function join(prefix: string, name: string): string {
  * sisäkkäisten objektien ja taulukon alkioiden puuttuvat kuvaukset ja tyypit ovat huomioita (info),
  * jotta --strict-ajot eivät kaadu uusiin tarkistuksiin. Rakenteelliset virheet ovat yhtä vakavia tasosta riippumatta.
  */
-function lintObject(tool: string, schema: Record<string, unknown>, prefix: string, depth: number, inherited: ReadonlySet<string> = new Set()): Finding[] {
+function lintObject(tool: string, schema: Record<string, unknown>, prefix: string, depth: number, inherited: ReadonlySet<string> = new Set(), toolDesc = ""): Finding[] {
   const out: Finding[] = [];
   const nested = prefix !== "";
   const where = nested ? ` (objektissa '${prefix}')` : "";
@@ -75,8 +93,12 @@ function lintObject(tool: string, schema: Record<string, unknown>, prefix: strin
       if (!TYPE_KEYS.some((k) => k in def)) {
         out.push(find(nested ? "SCHEMA_NESTED_PROP_UNTYPED" : "SCHEMA_PROP_UNTYPED", nested ? "info" : "warning", tool, `kentällä '${path}' ei ole tyyppiä (type/enum/const/$ref/anyOf/oneOf/allOf): skeema on liian väljä`));
       }
-      if (typeof def.description !== "string" || def.description.trim() === "") {
-        out.push(find(nested ? "SCHEMA_NESTED_DESC_MISSING" : "SCHEMA_PROP_DESC_MISSING", nested ? "info" : "warning", tool, `kentältä '${path}' puuttuu kuvaus`));
+      if (!hasDescription(def)) {
+        if (!nested && describedInToolDescription(name, toolDesc)) {
+          out.push(find("SCHEMA_PROP_DESC_IN_TOOL_DESC", "info", tool, `kentän '${path}' kuvaus on vain työkalun kuvauksessa, ei skeemassa`));
+        } else {
+          out.push(find(nested ? "SCHEMA_NESTED_DESC_MISSING" : "SCHEMA_PROP_DESC_MISSING", nested ? "info" : "warning", tool, `kentältä '${path}' puuttuu kuvaus`));
+        }
       }
       out.push(...lintValue(tool, def, path, depth + 1));
     }
@@ -150,7 +172,7 @@ export function lintTools(tools: ToolLike[]): Finding[] {
     const desc = typeof t.description === "string" ? t.description.trim() : "";
     if (desc === "") out.push(find("TOOL_DESC_MISSING", "warning", t.name, "kuvaus puuttuu: malli ei tiedä milloin työkalua kuuluu käyttää"));
     else if (desc.length < SHORT_DESCRIPTION) out.push(find("TOOL_DESC_SHORT", "info", t.name, `kuvaus on hyvin lyhyt (${desc.length} merkkiä)`));
-    out.push(...lintSchema(t.name, t.inputSchema, "input"));
+    out.push(...lintSchema(t.name, t.inputSchema, "input", desc));
     if (t.outputSchema !== undefined) out.push(...lintSchema(t.name, t.outputSchema, "output"));
   }
   return out;

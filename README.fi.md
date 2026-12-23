@@ -109,7 +109,8 @@ Poistumiskoodit: `0` kunnossa, `1` löydöksiä (virhe, tai varoitus `--strict`-
 | `TOOL_DESC_MISSING` / `TOOL_DESC_SHORT` | varoitus / huomio | kuvaus puuttuu / alle 20 merkkiä |
 | `SCHEMA_NOT_OBJECT` | virhe | syöteskeema puuttuu tai sen `type` ei ole `object` |
 | `SCHEMA_REQUIRED_INVALID` / `SCHEMA_REQUIRED_UNKNOWN` | virhe | `required` ei ole merkkijonolista / viittaa kenttään, jota ei ole |
-| `SCHEMA_PROP_DESC_MISSING` | varoitus | kentältä puuttuu kuvaus |
+| `SCHEMA_PROP_DESC_MISSING` | varoitus | kentältä puuttuu kuvaus (kuvaus `anyOf`/`oneOf`/`allOf`-haarassa kelpaa) |
+| `SCHEMA_PROP_DESC_IN_TOOL_DESC` | huomio | (ei versiossa 0.5.0) kentällä ei ole kuvausta skeemassa, mutta työkalun kuvaus kuvaa sen omalla rivillään (`nimi: teksti`), kuten Pythonin docstringit tekevät |
 | `SCHEMA_PROP_UNTYPED` | varoitus | kentällä ei ole `type`/`enum`/`const`/`$ref`/`anyOf`/`oneOf`/`allOf` |
 | `SCHEMA_ARRAY_ITEMS_MISSING` | varoitus | taulukkokentältä puuttuu `items` (millä tahansa tasolla); esim. Gemini ja OpenAI:n strict-tila hylkäävät skeeman |
 | `SCHEMA_NESTED_DESC_MISSING` / `SCHEMA_NESTED_PROP_UNTYPED` | huomio | sisäkkäisen objektin, taulukon alkion tai `anyOf`/`oneOf`/`allOf`-haaran kentältä puuttuu kuvaus / tyyppi. Polku näkyy viestissä, esim. `entities[].name` tai `filter.anyOf[0].name` |
