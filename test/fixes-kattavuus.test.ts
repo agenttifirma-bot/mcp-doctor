@@ -16,3 +16,16 @@ describe("docs/fixes.md", () => {
     expect(puuttuu).toEqual([]);
   });
 });
+
+describe("README.md ja README.fi.md", () => {
+  it.each(["README.md", "README.fi.md"])("%s mainitsee jokaisen lähdekoodin löydöstunnuksen", (nimi) => {
+    // 23.12.2026: suomenkielisestä README:stä puuttui neljä tunnusta, jotka englanninkielisessä oli.
+    const readme = readFileSync(new URL(`../${nimi}`, import.meta.url), "utf8");
+    const tunnukset = new Set<string>();
+    for (const tiedosto of readdirSync(src).filter((n) => n.endsWith(".ts"))) {
+      const teksti = readFileSync(new URL(tiedosto, src), "utf8");
+      for (const m of teksti.matchAll(/"([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)"/g)) tunnukset.add(m[1]);
+    }
+    expect([...tunnukset].filter((t) => !readme.includes(`\`${t}\``))).toEqual([]);
+  });
+});
