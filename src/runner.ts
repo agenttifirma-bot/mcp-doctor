@@ -97,6 +97,8 @@ export async function diagnose(opts: DiagnoseOptions): Promise<Report> {
     const tools: ToolLike[] = [];
     // Tosi, kun työkalulistaa ei saatu (kyky puuttuu tai tools/list epäonnistui): savuajon "työkalua ei löydy" ei silloin tarkoita, että työkalua ei ole.
     let toolListMissing = false;
+    // Tosi, kun listaus katkaistiin sivutuksen vuoksi (toistuva kursori tai sivuraja): lista on osittainen, ei puuttuva.
+    let toolListPartial = false;
     let tokens: Report["tokens"];
     if (!caps?.tools) {
       toolListMissing = true;
@@ -123,12 +125,16 @@ export async function diagnose(opts: DiagnoseOptions): Promise<Report> {
             if (seenCursors.has(cursor)) {
               findings.push({ id: "TOOLS_PAGINATION_LOOP", severity: "warning", message: `palvelin palautti saman nextCursor-arvon uudelleen, työkalulistaus keskeytettiin ${pages} sivun jälkeen` });
               cursor = undefined;
+              toolListPartial = true;
               break;
             }
             seenCursors.add(cursor);
           }
         } while (cursor && pages < MAX_PAGES);
-        if (cursor) findings.push({ id: "TOOLS_PAGINATION_LIMIT", severity: "warning", message: `työkalulistaus keskeytettiin ${MAX_PAGES} sivun jälkeen` });
+        if (cursor) {
+          findings.push({ id: "TOOLS_PAGINATION_LIMIT", severity: "warning", message: `työkalulistaus keskeytettiin ${MAX_PAGES} sivun jälkeen` });
+          toolListPartial = true;
+        }
       } catch (e) {
         toolListMissing = true;
         findings.push({ id: "TOOLS_LIST_FAILED", severity: "error", message: `tools/list epäonnistui: ${errText(e)}` });
@@ -141,6 +147,14 @@ export async function diagnose(opts: DiagnoseOptions): Promise<Report> {
       if (!toolListMissing) {
         tokens = measureTools(tools, opts.maxTokens);
         findings.push(...tokenFindings(tokens));
+        if (toolListPartial) {
+          // Ilman tätä --max-tokens voisi mennä läpi pelkästään siksi, että loput työkalut jäivät hakematta.
+          findings.push({
+            id: "TOOLS_TOKENS_PARTIAL",
+            severity: opts.maxTokens === undefined ? "info" : "warning",
+            message: `tokenimäärä (${tokens.total}) on laskettu vain ${tools.length} haetusta työkalusta, koska listaus katkaistiin; todellinen määrä voi olla suurempi`,
+          });
+        }
       }
     }
 
@@ -158,7 +172,9 @@ export async function diagnose(opts: DiagnoseOptions): Promise<Report> {
       if (!tool) {
         const syy = toolListMissing
           ? "työkalulistaa ei saatu (tools/list epäonnistui tai tools-kyky puuttuu), joten savuajon työkalua ei voitu etsiä"
-          : "savuajotiedostossa nimetty työkalu ei ole palvelimen listalla";
+          : toolListPartial
+            ? "työkalua ei löytynyt haetuista sivuista, mutta listaus katkaistiin sivutuksen vuoksi, joten työkalu voi olla hakematta jääneellä sivulla"
+            : "savuajotiedostossa nimetty työkalu ei ole palvelimen listalla";
         findings.push({ id: "SMOKE_TOOL_NOT_FOUND", severity: "error", tool: call.tool, message: syy });
         smokeResults.push({ tool: call.tool, ok: false, ms: 0 });
         continue;

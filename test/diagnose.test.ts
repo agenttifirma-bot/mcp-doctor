@@ -160,7 +160,7 @@ describe("diagnose: poikkeavat tools/list-tilanteet", () => {
   it("päättymätön sivutus katkaistaan 50 sivun jälkeen", async () => {
     const r = await variant("infinite");
     expect(r.toolCount).toBe(50);
-    expect(r.findings.map((f) => f.id)).toEqual(["TOOLS_PAGINATION_LIMIT"]);
+    expect(r.findings.map((f) => f.id)).toEqual(["TOOLS_PAGINATION_LIMIT", "TOOLS_TOKENS_PARTIAL"]);
   });
 
   it("tyhjä palvelimen nimi: varoitus serverInfo:sta", async () => {
@@ -216,6 +216,35 @@ describe("diagnose: työkalulistaus", () => {
     const ids = r.findings.map((f) => f.id);
     expect(ids).toContain("TOOLS_PAGINATION_LOOP");
     expect(ids).not.toContain("TOOLS_PAGINATION_LIMIT");
+  });
+
+  it("katkaistu listaus: savuajon puuttuva työkalu ei väitä, ettei sitä ole palvelimella", async () => {
+    const r = await run("partial-list-server.mjs", [call("kolmas")]);
+    expect(r.toolCount).toBe(2);
+    const f = r.findings.find((x) => x.id === "SMOKE_TOOL_NOT_FOUND");
+    expect(f?.message).toContain("listaus katkaistiin");
+    expect(f?.message).not.toContain("ei ole palvelimen listalla");
+  });
+
+  it("katkaistu listaus ja --max-tokens: osittaisesta arviosta tulee varoitus, ei hiljaista läpäisyä", async () => {
+    const transport = new StdioClientTransport({ command: NODE, args: [fixture("partial-list-server.mjs")], stderr: "pipe" });
+    const r = await diagnose({ transport, target: "osittainen", timeoutMs: 10000, strict: true, maxTokens: 100000 });
+    const f = r.findings.find((x) => x.id === "TOOLS_TOKENS_PARTIAL");
+    expect(f?.severity).toBe("warning");
+    expect(f?.message).toContain("2 haetusta");
+    expect(r.findings.some((x) => x.id === "TOOLS_TOKEN_BUDGET_EXCEEDED")).toBe(false);
+    expect(r.ok).toBe(false);
+  });
+
+  it("katkaistu listaus ilman --max-tokens: osittaisuus on huomio", async () => {
+    const r = await run("partial-list-server.mjs");
+    expect(r.findings.find((x) => x.id === "TOOLS_TOKENS_PARTIAL")?.severity).toBe("info");
+  });
+
+  it("täydellinen listaus ei tuota osittaisuushuomiota", async () => {
+    const r = await run("good-server.mjs", [call("puuttuu")]);
+    expect(r.findings.some((x) => x.id === "TOOLS_TOKENS_PARTIAL")).toBe(false);
+    expect(r.findings.find((x) => x.id === "SMOKE_TOOL_NOT_FOUND")?.message).toContain("ei ole palvelimen listalla");
   });
 
   it("ilman tools-kykyä savuajon virhe kertoo, ettei listaa saatu", async () => {
