@@ -22,13 +22,22 @@ function hasDescription(def: Record<string, unknown>): boolean {
   });
 }
 
+/** Pisin kentän nimi, jota etsitään työkalun kuvauksesta. */
+const MAX_PROP_NAME = 128;
+/** Työkalun kuvauksesta etsitään kenttiä vain tämän verran alusta: työ on kenttien määrä kertaa kuvauksen pituus. */
+const MAX_DESC_SCAN = 20_000;
+
 /**
  * Kuvaako työkalun kuvaus kentän omalla rivillään: "nimi: teksti", "- nimi: teksti", "nimi (tyyppi): teksti",
  * "nimi - teksti" tai "nimi – teksti". Näin tekevät mm. Pythonin docstringistä ("Args:") syntyvät kuvaukset.
  * Pelkkä maininta lauseen keskellä ei riitä. Viivaerotin vaatii välilyönnin molemmin puolin, koska muuten
  * rivin alun yhdyssana ("- file-based paths only", "query-string: x") näyttäisi kentän kuvaukselta.
+ * Palvelin hallitsee sekä nimeä että kuvausta, joten tyhjää tai pelkistä tyhjämerkeistä koostuvaa nimeä ei etsitä:
+ * silloin alun ja lopun [ \t]* kilpailisivat samoista merkeistä (neliöllinen aika), ja nimi osuisi riviin ": teksti".
+ * Yli MAX_PROP_NAME merkin nimeä ei myöskään etsitä: noin 32 000 merkin nimi kaataa koko RegExpin (liian suuri).
  */
 function describedInToolDescription(name: string, toolDesc: string): boolean {
+  if (name.trim() === "" || name.length > MAX_PROP_NAME) return false;
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`^[ \\t]*(?:[-*][ \\t]*)?\`?${escaped}\`?(?:[ \\t]*\\([^)\\n]*\\))?(?:[ \\t]*:[ \\t]*|[ \\t]+[\\u2013-][ \\t]+)\\S`, "m").test(toolDesc);
 }
@@ -41,7 +50,7 @@ function lintSchema(tool: string, schema: unknown, kind: "input" | "output", too
     return out;
   }
   if (kind === "output") return out;
-  out.push(...lintObject(tool, schema, "", 0, new Set(), toolDesc));
+  out.push(...lintObject(tool, schema, "", 0, new Set(), toolDesc.slice(0, MAX_DESC_SCAN)));
   out.push(...lintBranches(tool, schema, "", 1));
   return out;
 }

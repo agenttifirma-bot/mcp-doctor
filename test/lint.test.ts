@@ -114,6 +114,37 @@ describe("lintTools", () => {
     ]);
   });
 
+  // Tarkastajan löydökset PR:ssä #63: tyhjä tai pelkästä tyhjämerkistä koostuva nimi teki regexistä neliöllisen
+  // (50 000 välilyöntiä vei noin 8 s) ja osui riveihin kuten ": teksti". Palvelin hallitsee sekä nimeä että kuvausta.
+  it("kenttä: tyhjä tai tyhjämerkkinen nimi ei jumita eikä osu riviin ': teksti'", () => {
+    const schema = { type: "object", properties: { "": { type: "string" }, " ": { type: "string" }, "\t": { type: "string" } } };
+    const slow = "Tool.\n" + " ".repeat(50_000) + "x\n" + "\t".repeat(50_000) + "x";
+    const start = performance.now();
+    const f = lintTools([{ name: "t", description: slow, inputSchema: schema }]);
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(f.map((x) => x.id)).toEqual(["SCHEMA_PROP_DESC_MISSING", "SCHEMA_PROP_DESC_MISSING", "SCHEMA_PROP_DESC_MISSING"]);
+    const wrongHit = "Tool.\n: teksti\n(x): teksti\n - teksti";
+    expect(ids([{ name: "t", description: wrongHit, inputSchema: schema }])).toEqual(["SCHEMA_PROP_DESC_MISSING", "SCHEMA_PROP_DESC_MISSING", "SCHEMA_PROP_DESC_MISSING"]);
+  });
+
+  it("kenttä: yli 128 merkin nimeä ei etsitä työkalun kuvauksesta (40 000 merkin nimi kaatoi regexin)", () => {
+    const long = "a".repeat(129);
+    const huge = "b".repeat(40_000);
+    const description = `Tool.\n${"c".repeat(128)}: kuvattu\n${long}: kuvattu\n${huge}: kuvattu`;
+    const schema = { type: "object", properties: { [long]: { type: "string" }, [huge]: { type: "string" }, ["c".repeat(128)]: { type: "string" } } };
+    expect(ids([{ name: "t", description, inputSchema: schema }])).toEqual([
+      "SCHEMA_PROP_DESC_MISSING",
+      "SCHEMA_PROP_DESC_MISSING",
+      "SCHEMA_PROP_DESC_IN_TOOL_DESC",
+    ]);
+  });
+
+  it("kenttä: työkalun kuvauksesta etsitään vain 20 000 ensimmäistä merkkiä (työ = kentät x kuvauksen pituus)", () => {
+    const schema = { type: "object", properties: { early: { type: "string" }, late: { type: "string" } } };
+    const description = "Tool.\nearly: alussa\n" + "x".repeat(20_000) + "\nlate: lopussa";
+    expect(ids([{ name: "t", description, inputSchema: schema }])).toEqual(["SCHEMA_PROP_DESC_IN_TOOL_DESC", "SCHEMA_PROP_DESC_MISSING"]);
+  });
+
   it("sisäkkäinen kenttä: kuvaus anyOf-haarassa riittää, mutta työkalun kuvaus ei", () => {
     const description = "Tool.\n\nArgs:\n    b: described only here";
     const withBranch = { type: "object", properties: { opts: { type: "object", description: "Options.", properties: { a: { anyOf: [{ type: "string", description: "A." }, { type: "null" }] } } } } };
