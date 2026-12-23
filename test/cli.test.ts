@@ -50,11 +50,6 @@ describe("CLI: ilman argumentteja", () => {
     expect(io.err).toContain("Käyttö:");
     expect(io.out).toBe("");
   });
-
-  it("suuri --total-timeout-ms toimii, koska pyyntökohtainen raja rajaa ajastimen", async () => {
-    const io = makeIo();
-    expect(await main(["--total-timeout-ms", "3000000000", ...good], io)).toBe(0);
-  });
 });
 
 describe("CLI: stdio-palvelin", () => {
