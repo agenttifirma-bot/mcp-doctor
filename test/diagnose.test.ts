@@ -120,6 +120,14 @@ describe("diagnose: viallinen palvelin", () => {
     expect(r.findings[0].message).toContain("asetus puuttuu");
   });
 
+  it("pitkä jäljitys: viestissä näkyy stderrin loppu eli varsinainen virhe", async () => {
+    const r = await run("traceback-server.mjs");
+    expect(r.findings[0].id).toBe("CONNECT_FAILED");
+    expect(r.findings[0].message).toContain("AttributeError: 'Server' object has no attribute 'list_resources'");
+    expect(r.findings[0].message).toContain("palvelimen stderr: …");
+    expect(r.findings[0].message).not.toContain("Traceback (most recent call last)");
+  });
+
   it("palvelin, jota ei voi käynnistää, on CONNECT_FAILED", async () => {
     const transport = new StdioClientTransport({ command: "tata-komentoa-ei-ole-olemassa", args: [] });
     const r = await diagnose({ transport, target: "x", timeoutMs: 3000, strict: false });
